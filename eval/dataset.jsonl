@@ -1,0 +1,12 @@
+{"question": "How long does Mercury take to orbit the Sun?", "expected_doc_key": "solar_system.md", "expected_keywords": ["88"], "answerable": true}
+{"question": "Why is Venus the hottest planet?", "expected_doc_key": "solar_system.md", "expected_keywords": ["carbon dioxide", "atmosphere"], "answerable": true}
+{"question": "Why is Mars called the Red Planet?", "expected_doc_key": "solar_system.md", "expected_keywords": ["iron oxide"], "answerable": true}
+{"question": "What are the names of the moons of Mars?", "expected_doc_key": "solar_system.md", "expected_keywords": ["Phobos", "Deimos"], "answerable": true}
+{"question": "What coffee to water ratio is recommended for pour-over?", "expected_doc_key": "coffee_brewing.md", "expected_keywords": ["16"], "answerable": true}
+{"question": "What water temperature should be used for brewing?", "expected_doc_key": "coffee_brewing.md", "expected_keywords": ["92", "96"], "answerable": true}
+{"question": "How long should the coffee bloom last?", "expected_doc_key": "coffee_brewing.md", "expected_keywords": ["30 seconds"], "answerable": true}
+{"question": "How often should I lubricate my bicycle chain?", "expected_doc_key": "bicycle_maintenance.md", "expected_keywords": ["200"], "answerable": true}
+{"question": "What tire pressure do road tires need?", "expected_doc_key": "bicycle_maintenance.md", "expected_keywords": ["80", "110"], "answerable": true}
+{"question": "When should brake pads be replaced?", "expected_doc_key": "bicycle_maintenance.md", "expected_keywords": ["grooves"], "answerable": true}
+{"question": "Who won the 1994 football World Cup final?", "expected_doc_key": null, "expected_keywords": [], "answerable": false}
+{"question": "What is the warranty period for the Zorblax 3000 vacuum?", "expected_doc_key": null, "expected_keywords": [], "answerable": false}
