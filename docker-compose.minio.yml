@@ -1,0 +1,14 @@
+# Optional override: use MinIO instead of the default SeaweedFS.
+#   docker compose -f docker-compose.yml -f docker-compose.minio.yml up --build
+# The service keeps the name `minio`, so no other configuration changes. Adds the MinIO web console
+# on http://localhost:9001. NOTE: MinIO's container images may not be available from every registry
+# (the author could not pull them), so this path is untested.
+services:
+  minio:
+    image: quay.io/minio/minio
+    entrypoint: []
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin}
+    ports: ["9000:9000", "9001:9001"]

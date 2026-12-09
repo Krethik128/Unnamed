@@ -14,7 +14,7 @@ no framework magic, one vector store, one queue.
 - [User flow](#user-flow)
 - [Quick start](#quick-start)
 - [Choosing the answering model](#choosing-the-answering-model-optional)
-- [Object storage: MinIO or SeaweedFS](#object-storage-minio-or-seaweedfs)
+- [Object storage: SeaweedFS (default) or MinIO](#object-storage-seaweedfs-default-or-minio)
 - [API](#api)
 - [Configuration](#configuration)
 - [Operations](#operations)
@@ -39,7 +39,7 @@ flowchart TB
     end
 
     subgraph Data["Data layer (Docker Compose)"]
-        S3[("Object storage<br/>MinIO or SeaweedFS<br/>S3 API")]
+        S3[("Object storage<br/>SeaweedFS (default) or MinIO<br/>S3 API + credentials")]
         RED[("Redis 7<br/>queue + dead-letter queue")]
         PG[("PostgreSQL 16<br/>+ pgvector (HNSW, cosine)")]
     end
@@ -65,7 +65,7 @@ flowchart TB
 | Layer | Technology | Why |
 |---|---|---|
 | API | FastAPI, Uvicorn, Pydantic | Typed request validation, simple, async-capable |
-| Object storage | MinIO (default) or SeaweedFS | Any S3-compatible store works; the `minio` Python client speaks plain S3 |
+| Object storage | SeaweedFS (default) or MinIO | Any S3-compatible store works; the `minio` Python client speaks plain S3 |
 | Queue | Redis lists (`LPUSH`/`BRPOP`) | Simplest broker that gives at-least-once delivery and a dead-letter list |
 | Vector store | PostgreSQL 16 + pgvector (HNSW, cosine) | One database for documents, chunks and vectors; no extra service |
 | Embeddings | Ollama `nomic-embed-text` (768-d) | Local, free, one embedding space regardless of the answering model |
@@ -287,22 +287,30 @@ curl -X POST localhost:8000/ask -H 'content-type: application/json' \
 `400` before any work is done. Your key is read from the environment, is never logged, and `.env` is
 gitignored.
 
-## Object storage: MinIO or SeaweedFS
+## Object storage: SeaweedFS (default) or MinIO
 
 The stack talks plain S3 through the `minio` Python client, so any S3-compatible store works. The
-service is called `minio` in Compose either way, so no other configuration changes.
+Compose service is called `minio` and configured through `MINIO_*` variables whichever
+implementation runs, so swapping it never touches the application services.
 
-| | MinIO (default) | SeaweedFS (optional override) |
+| | SeaweedFS (default) | MinIO (optional override) |
 |---|---|---|
-| Image | `quay.io/minio/minio` | `chrislusf/seaweedfs` |
-| Run | `docker compose up` | `docker compose -f docker-compose.yml -f docker-compose.seaweedfs.yml up` |
-| Web console | http://localhost:9001 | none |
-| Credentials | `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` | none enforced (local development only) |
-| Status | Configured, **not yet tested by the author** | **Tested end to end** (all results in this README) |
+| Image | `chrislusf/seaweedfs` | `quay.io/minio/minio` |
+| Run | `docker compose up` | `docker compose -f docker-compose.yml -f docker-compose.minio.yml up` |
+| S3 endpoint | http://localhost:9000 | http://localhost:9000 |
+| Web console | none | http://localhost:9001 |
+| Credentials | **Enforced**: `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` | Enforced: same variables |
+| Status | **Tested end to end** (every result in this README) | Configured, **not tested by the author** |
 
-Why two options: the `minio/minio` Docker Hub image could not be pulled (access denied), and the
-`quay.io/minio/minio` image was not reachable from the environment this project was developed in. SeaweedFS was used for all integration
-testing there. If you hit a MinIO image pull problem, use the SeaweedFS override.
+How credentials work with SeaweedFS: at container start, a tiny shell step writes an S3 identity file
+from `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY`, so the store and the services always agree. Verified:
+anonymous requests get `403`, wrong keys are rejected, and changing the keys in `.env` and recreating the
+containers works.
+
+Why SeaweedFS is the default: the `minio/minio` Docker Hub image could not be pulled (access denied)
+and the `quay.io/minio/minio` image was not reachable from the environment this project was developed
+in. A default that may not pull is a bad first experience, so the tested, pullable option is the default
+and MinIO remains available if you can pull its image.
 
 ## API
 
@@ -395,8 +403,8 @@ was at distance 0.10 to 0.38, unanswerable ones at 0.45 to 0.54.
 
 ```
 .
-├── docker-compose.yml               # infra + service build contexts (MinIO)
-├── docker-compose.seaweedfs.yml     # optional override: SeaweedFS instead of MinIO
+├── docker-compose.yml               # infra + service build contexts (SeaweedFS as S3 store)
+├── docker-compose.minio.yml         # optional override: MinIO instead of SeaweedFS
 ├── .env.example                     # all configuration
 ├── CONTRACT.md                      # shared contract between services
 ├── db/init.sql                      # schema (documents, chunks, HNSW index)
@@ -418,7 +426,7 @@ python eval/run_eval.py
 ```
 
 The unit tests mock external services, so they cannot catch integration bugs. Running the real stack
-found two that they missed (a Redis timeout that could drop events, and a retired MinIO image), both fixed.
+found two that they missed (a Redis timeout that could drop events, and an unpullable MinIO image), both fixed.
 Always run the end-to-end check after changing a service.
 
 ## Known limitations
@@ -426,9 +434,10 @@ Always run the end-to-end check after changing a service.
 - The Claude provider is wired up and its error handling is verified against the live API, but a full
   successful completion has not been run by the author yet (no API key was available). Please run the
   steps in [Choosing the answering model](#choosing-the-answering-model-optional) once with your key.
-- The MinIO configuration is untested by the author (see above); SeaweedFS is the tested path.
+- The MinIO override is untested by the author (see above); SeaweedFS is the tested path.
 - Supported formats: `.pdf` (text-based; no OCR for scanned PDFs), `.txt`, `.md`.
-- No authentication on the API and no S3 credentials enforced in the SeaweedFS override: this is a
-  local development setup, not a hardened deployment.
+- The API itself has no authentication, and the default credentials (`minioadmin`) are for local use:
+  change them in `.env` and add auth before exposing anything. This is a development setup, not a hardened
+  deployment.
 - Documents are keyed by filename; uploading a different file with the same name replaces it.
 - A single worker processes events sequentially; scale by running more worker replicas.
