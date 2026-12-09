@@ -1,6 +1,6 @@
 # Shared contract (owned by master — do not change in feature branches)
 
-Project: **Document Intelligence Pipeline** — upload a document to S3 (MinIO) →
+Project: **Document Intelligence Pipeline** — upload a document to S3-compatible storage (SeaweedFS default, MinIO optional) →
 watcher emits an event → worker parses/chunks/embeds → pgvector → `/ask` answers with citations.
 Everything runs locally with `docker compose up`; LLM + embeddings via **Ollama**.
 
@@ -42,7 +42,7 @@ Failed messages go to list `doc_events_dead` with an added `"error"` field. Insp
 
 ## API (services/api)
 - `GET /health` -> `{"status":"ok"}`
-- `POST /documents` (multipart file) -> uploads to MinIO, returns `{"doc_key": ...}`
+- `POST /documents` (multipart file) -> uploads to the S3 bucket, returns `{"doc_key": ...}`
 - `GET /documents` -> list with status
 - `POST /ask` `{"question": str, "top_k": int=5, "provider": "ollama"|"claude"|null}` ->
   `{"answer": str, "provider": str|null, "citations": [{"doc_key": str, "chunk_idx": int, "page": int|null, "snippet": str, "distance": float|null}]}`

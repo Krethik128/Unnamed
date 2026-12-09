@@ -2,13 +2,25 @@ x-env: &env
   env_file: .env
 
 services:
+  # S3-compatible object store. The service keeps the name `minio` (and the MINIO_* variables) so
+  # that swapping the implementation never touches the app services. Default: SeaweedFS, with S3
+  # credentials enforced from MINIO_ACCESS_KEY / MINIO_SECRET_KEY. For MinIO instead, add
+  # `-f docker-compose.minio.yml`.
   minio:
-    image: quay.io/minio/minio
-    command: server /data --console-address ":9001"
+    image: chrislusf/seaweedfs:latest
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        cat > /tmp/s3.json <<EOF
+        {"identities":[{"name":"app","credentials":[{"accessKey":"$${MINIO_ACCESS_KEY}","secretKey":"$${MINIO_SECRET_KEY}"}],"actions":["Admin","Read","Write","List","Tagging"]}]}
+        EOF
+        chmod 644 /tmp/s3.json
+        exec /entrypoint.sh server -dir=/data -ip.bind=0.0.0.0 -s3 -s3.port=9000 -s3.config=/tmp/s3.json
     environment:
-      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin}
-    ports: ["9000:9000", "9001:9001"]
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
+    ports: ["9000:9000"]
     volumes: [minio_data:/data]
 
   redis:
