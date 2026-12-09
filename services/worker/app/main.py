@@ -75,7 +75,9 @@ def handle_raw(raw: str, conn, storage, r, cfg: Config) -> None:
 def main() -> None:
     logging.basicConfig(level=logging.INFO)
     cfg = Config()
-    r = redis.Redis.from_url(cfg.redis_url, decode_responses=True)
+    # redis-py >= 8 defaults to a 5s socket timeout, which races with BRPOP(timeout=5) and
+    # can drop a popped event. Keep the socket timeout well above the BRPOP wait.
+    r = redis.Redis.from_url(cfg.redis_url, decode_responses=True, socket_timeout=30)
     storage = Minio(cfg.minio_endpoint, cfg.minio_access, cfg.minio_secret, secure=False)
     conn = None
     while True:
