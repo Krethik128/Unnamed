@@ -23,7 +23,8 @@ List key: `doc_events` (watcher `LPUSH`, worker `BRPOP`). Payload JSON:
 ```json
 {"bucket": "documents", "key": "reports/q3.pdf", "etag": "abc123", "size": 12345}
 ```
-Failed messages go to list `doc_events_dead` with an added `"error"` field.
+Failed messages go to list `doc_events_dead` with an added `"error"` field. Inspect/replay them with
+`docker compose run --rm worker python -m app.replay --list|--replay [--limit N]`.
 
 ## Postgres (db/init.sql)
 - `documents(doc_key PK, etag, status, chunk_count, updated_at)`; status in `processing|ready|failed`
@@ -31,16 +32,23 @@ Failed messages go to list `doc_events_dead` with an added `"error"` field.
 - Embedding dim is **768** (`nomic-embed-text`). Re-processing a doc with the same etag is a no-op
   (idempotent); a new etag replaces that doc's chunks.
 
-## Models (Ollama)
-- Embeddings: `nomic-embed-text` (768-d). Chat: `llama3.2` (override via `LLM_MODEL`).
+## Models
+- Embeddings: always Ollama `nomic-embed-text` (768-d). Claude has no embeddings API, and one embedding
+  space means switching the answering LLM never requires re-indexing.
+- Answering LLM, selected by `LLM_PROVIDER` (default) or per request via `provider`:
+  - `ollama`: `llama3.2` (override via `LLM_MODEL`)
+  - `claude`: Anthropic API, model `CLAUDE_MODEL` (default `claude-opus-5-5`), needs `ANTHROPIC_API_KEY`
 - Ollama API at `OLLAMA_URL` (default `http://ollama:11434`).
 
 ## API (services/api)
 - `GET /health` -> `{"status":"ok"}`
 - `POST /documents` (multipart file) -> uploads to MinIO, returns `{"doc_key": ...}`
 - `GET /documents` -> list with status
-- `POST /ask` `{"question": str, "top_k": int=5}` ->
-  `{"answer": str, "citations": [{"doc_key": str, "chunk_idx": int, "page": int|null, "snippet": str}]}`
+- `POST /ask` `{"question": str, "top_k": int=5, "provider": "ollama"|"claude"|null}` ->
+  `{"answer": str, "provider": str|null, "citations": [{"doc_key": str, "chunk_idx": int, "page": int|null, "snippet": str, "distance": float|null}]}`
+  - Chunks with cosine distance > `RELEVANCE_MAX_DISTANCE` are dropped. If none remain the API answers
+    "I don't know", returns no citations and does not call an LLM (`provider` is null).
+- `GET /providers` -> `{"default": "ollama", "available": ["ollama", "claude"]}` (`claude` only when `ANTHROPIC_API_KEY` is set)
 
 ## Git workflow
 - One branch per task off `main`, small commits, push the branch, do **not** push to `main`.

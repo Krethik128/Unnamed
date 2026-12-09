@@ -31,7 +31,7 @@ def test_list(monkeypatch):
 
 def test_ask(monkeypatch):
     monkeypatch.setattr(retrieval, "retrieve", lambda q, k: CHUNKS[:k])
-    monkeypatch.setattr(llm, "chat", lambda m: "answer!")
+    monkeypatch.setattr(llm, "chat", lambda m, p=None: "answer!")
     r = client.post("/ask", json={"question": "hi", "top_k": 2})
     body = r.json()
     assert r.status_code == 200 and body["answer"] == "answer!"
@@ -56,3 +56,27 @@ def test_prompt_is_grounded():
     msgs = llm.build_messages("Q?", CHUNKS)
     assert "ONLY" in msgs[0]["content"] and "don't know" in msgs[0]["content"]
     assert "a.pdf" in msgs[1]["content"] and "page 2" in msgs[1]["content"] and "Q?" in msgs[1]["content"]
+
+
+def test_providers_endpoint(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    assert client.get("/providers").json() == {"default": "ollama", "available": ["ollama"]}
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+    assert client.get("/providers").json()["available"] == ["ollama", "claude"]
+
+
+def test_claude_without_key_is_400(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setattr(retrieval, "retrieve", lambda q, k: CHUNKS)
+    r = client.post("/ask", json={"question": "hi", "provider": "claude"})
+    assert r.status_code == 400 and "ANTHROPIC_API_KEY" in r.json()["detail"]
+
+
+def test_unknown_provider_is_422():
+    assert client.post("/ask", json={"question": "hi", "provider": "gpt"}).status_code == 422
+
+
+def test_default_provider_falls_back_to_ollama(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "nonsense")
+    assert llm.default_provider() == "ollama"
